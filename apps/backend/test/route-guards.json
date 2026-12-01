@@ -1,0 +1,172 @@
+{
+  "//": [
+    "Which routes are allowed to have no guard decorator, and why.",
+    "",
+    "`auth.guard.ts` returns true for any route carrying none of @Protected,",
+    "@AdminOnly or @SelfOnly. That is correct for a health check and wrong for",
+    "anything holding a member's data, and the difference is a decorator that a",
+    "person has to remember. `route-guards.test.ts` removes the remembering: a",
+    "route that is neither decorated, nor self-enforcing, nor listed here fails",
+    "the build.",
+    "",
+    "`publicByDesign` is a decision, recorded once, with the reason attached to",
+    "the group rather than copied 60 times. `awaitingDecision` is the opposite:",
+    "routes that touch stored member data with no enforcement anybody has",
+    "verified. It is a baseline, like unwired-baseline.json — it may shrink and",
+    "must never grow."
+  ],
+
+  "publicByDesign": {
+    "publishedRules": {
+      "reason": "Returns constants from packages/shared — the same policy, catalogue and limit values the public site renders. No stored member data is read and none is written, so there is nothing here a stranger could learn that the marketing pages do not already say.",
+      "routes": [
+        "GET /api/",
+        "GET /api/accounts/kinds",
+        "GET /api/accounts/policy",
+        "GET /api/accounts/media/rules",
+        "GET /api/accounts/autosave/policy",
+        "GET /api/accounts/visibility",
+        "GET /api/acu/policy",
+        "GET /api/assurance",
+        "GET /api/assurance/safeguarding",
+        "GET /api/assurance/hazards",
+        "GET /api/assurance/conditions",
+        "GET /api/blog/policy",
+        "GET /api/body/pathways",
+        "GET /api/body/agents",
+        "GET /api/challenges/templates",
+        "GET /api/comms/catalogue",
+        "GET /api/comms/policy",
+        "GET /api/foodlens/policy",
+        "GET /api/foodlens/swaps/policy",
+        "GET /api/foodlens/log/policy",
+        "GET /api/groups/policy",
+        "GET /api/growth/programme",
+        "GET /api/growth/ladder",
+        "GET /api/insight/policy",
+        "GET /api/insight/conditions/catalogue",
+        "GET /api/mova/policy",
+        "GET /api/movements",
+        "GET /api/movements/gate",
+        "GET /api/security",
+        "GET /api/state/policy",
+        "GET /api/stripe/plans",
+        "GET /api/wearables/providers"
+      ]
+    },
+
+    "capabilityStatus": {
+      "reason": "Reports which environment variables are set, never their values. These exist so a deployment can be diagnosed from outside, which is the only reason the API's own silence was ever noticed — verify-live.sh reads every one of them. Closing them would hide exactly the failure they were built to surface.",
+      "routes": [
+        "GET /api/accounts/storage/status",
+        "GET /api/auth/status",
+        "GET /api/db/status",
+        "GET /api/health",
+        "GET /api/mail/status",
+        "GET /api/mail/probe",
+        "GET /api/push/status",
+        "GET /api/stripe/status",
+        "GET /api/system"
+      ]
+    },
+
+    "theDoor": {
+      "reason": "Public by definition: a sign-in that requires a session cannot be a sign-in. These are protected by different means — the challenge token must be at least three seconds old at registration and two at login, attempts are rate-limited per connection, and the password itself is the secret. A guard here would lock the front door from the outside.",
+      "routes": [
+        "GET /api/auth/challenge",
+        "GET /api/auth/guardian/confirm",
+        "POST /api/auth/register",
+        "POST /api/auth/login",
+        "POST /api/auth/forgot",
+        "POST /api/auth/reset",
+        "POST /api/auth/logout",
+        "GET /api/newsletter/unsubscribe"
+      ]
+    },
+
+    "anonymousTools": {
+      "reason": "Compute an answer from the request's own input and nothing else: a barcode, an uploaded photograph, a set of figures. They read no stored member record and write none, so there is no account for a caller to reach. What they do cost is compute, which is why the metering doors apply to them rather than a session check.",
+      "routes": [
+        "POST /api/accounts/media/check",
+        "POST /api/acu/quote",
+        "POST /api/body/assess",
+        "POST /api/body/plan",
+        "GET /api/foodlens/barcode/:code",
+        "POST /api/foodlens/barcode/read",
+        "POST /api/foodlens/basket",
+        "POST /api/foodlens/analyze",
+        "GET /api/foodlens/probe",
+        "POST /api/movements/:id/check",
+        "POST /api/prescriptions/next"
+      ]
+    },
+
+    "publicContent": {
+      "reason": "The blog exists to be read by strangers and indexed by search engines; a guard would defeat its entire purpose. The audit route publishes the review trail for a post, which is a clinical-safety feature: who approved health copy is meant to be checkable by the public, not hidden from them.",
+      "routes": [
+        "GET /api/blog/links",
+        "GET /api/blog/posts",
+        "GET /api/blog/posts/:slug",
+        "GET /api/blog/posts/:slug/audit",
+        "POST /api/blog/views"
+      ]
+    },
+
+    "scheduler": {
+      "reason": "Fired by the platform's scheduler, which cannot hold a session. Each requires CRON_SECRET instead, and the test below checks that the requirement is still in the code rather than taking this sentence's word for it.",
+      "routes": [
+        "GET /api/blog/agent/autopilot/cron",
+        "GET /api/nudge/cron",
+        "POST /api/newsletter/cron"
+      ]
+    }
+  },
+
+  "awaitingDecision": {
+    "//": [
+      "Routes that read or write stored member data, or cost money, with no",
+      "guard decorator and no enforcement this census could detect. Each one",
+      "is a question, not a confirmed defect: several may be enforced inside",
+      "a service in a way a parser cannot see.",
+      "",
+      "They are listed rather than quietly allowed because 'nobody has",
+      "checked' and 'checked and fine' must never look the same. The count",
+      "may fall and must not rise — a new undecided route fails the build,",
+      "which is the whole point of the file.",
+      "",
+      "Recorded as H-12 in launch-audit/human-actions.md."
+    ],
+    "routes": [
+      "GET /api/accounts/media/local/:key",
+      "GET /api/blog/analytics",
+      "POST /api/body/progress",
+      "GET /api/body/scorecard",
+      "POST /api/challenges",
+      "POST /api/challenges/join",
+      "GET /api/falls/checks",
+      "POST /api/falls/checks",
+      "GET /api/falls/history",
+      "GET /api/foodlens/log",
+      "POST /api/foodlens/log",
+      "DELETE /api/foodlens/log",
+      "GET /api/foodlens/constraints",
+      "POST /api/foodlens/constraints",
+      "POST /api/funnel",
+      "POST /api/groups",
+      "POST /api/groups/join",
+      "GET /api/growth/engine/tools",
+      "POST /api/growth/engine/write",
+      "GET /api/growth/engine/measure/:toolId",
+      "GET /api/growth/engine/dashboard",
+      "POST /api/growth/engine/results",
+      "GET /api/growth/engine/results",
+      "DELETE /api/growth/engine/results/:id",
+      "GET /api/growth/engine/drafts",
+      "POST /api/mova/ask",
+      "POST /api/push/unsubscribe",
+      "POST /api/push/device/remove",
+      "GET /api/referrers",
+      "GET /api/referrers/:code"
+    ]
+  }
+}

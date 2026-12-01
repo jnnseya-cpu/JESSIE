@@ -7,6 +7,55 @@ blocks, and what I will do the moment it is supplied.
 
 ## Blocking an unrestricted launch
 
+### H-12 — Thirty routes nobody has decided about
+
+**Owner:** whoever owns the API's authorisation model
+**Blocks:** nothing today. Each entry is a question, not a confirmed hole.
+
+`pnpm check:routes` now lists every route the API serves and what guards
+it. Of 199 routes, 57 carry `@AdminOnly`, 23 carry `@SelfOnly`, 19 are
+undecorated but refuse anonymous callers inside the handler, and 68 are
+public on purpose with the reason recorded in
+`apps/backend/test/route-guards.json`.
+
+That leaves **30**. They read or write stored member data, or cost money,
+and carry no guard and no enforcement the census can see:
+
+```
+GET    /api/accounts/media/local/:key      serves stored media by key
+GET    /api/blog/analytics                 POST   /api/body/progress
+GET    /api/body/scorecard                 POST   /api/challenges
+POST   /api/challenges/join                GET/POST /api/falls/checks
+GET    /api/falls/history                  GET/POST/DELETE /api/foodlens/log
+GET/POST /api/foodlens/constraints         POST   /api/funnel
+POST   /api/groups                         POST   /api/groups/join
+GET    /api/growth/engine/tools            POST   /api/growth/engine/write
+GET    /api/growth/engine/measure/:toolId  GET    /api/growth/engine/dashboard
+GET/POST /api/growth/engine/results        DELETE /api/growth/engine/results/:id
+GET    /api/growth/engine/drafts           POST   /api/mova/ask
+POST   /api/push/unsubscribe               POST   /api/push/device/remove
+GET    /api/referrers                      GET    /api/referrers/:code
+```
+
+Several are probably fine — enforcement may live in a service where a
+parser cannot see it. The point is that **"nobody has checked" and
+"checked and fine" currently look identical**, and three of them are the
+shape that has already cost this platform real defects: a `:userId` or a
+`:key` in the path with no `@SelfOnly`, and a route that spends ACU.
+
+The two worth looking at first, on stakes rather than likelihood:
+`/api/accounts/media/local/:key`, because an enumerable key serving
+somebody else's uploaded photograph is a data-protection incident on a
+platform holding children's accounts; and `/api/falls/checks` plus
+`/api/falls/history`, because falls data belongs to older adults and is
+health data under Article 9.
+
+**For each: either add `@SelfOnly('userId')` / `@AdminOnly()`, or move it
+to `publicByDesign` with the reason.** The list may shrink and cannot
+grow — `route-guards.test.ts` fails if a new undecided route appears, and
+the ceiling of 30 is asserted, so raising it takes an edit somebody has
+to make on purpose.
+
 ### H-0 — api.jessmove.com is not answering, and Stripe has a deadline
 
 **Owner:** whoever can read the Vercel dashboard and the DNS records

@@ -249,6 +249,80 @@ this route is not behind one.
 
 ---
 
+## An open door can no longer be added by forgetting
+
+Built 1 December 2026. `auth.guard.ts` contains this line, and everything
+below follows from it:
+
+```ts
+if (!needsAuth && !needsAdmin) return true;
+```
+
+A route carrying none of `@Protected`, `@AdminOnly` or `@SelfOnly` is
+public — to anybody, permanently, in every environment. Correct for
+`/api/health`; catastrophic for anything holding a member's record. No
+type breaks, no test fails, and nothing in the toolchain can tell the two
+apart, so the security of 199 routes rested on remembering a decorator
+while writing the two hundredth. This platform has already paid for that
+twice: the Stripe Billing Portal route took a customer id from the
+request body with no session, and `19e15fd` closed two more.
+
+`pnpm check:routes` now enumerates every route and what guards it, and
+`route-guards.test.ts` fails the build on any route that is neither
+guarded, nor self-enforcing, nor recorded as a decision.
+
+| | |
+|---|---|
+| `@AdminOnly` | 57 |
+| `@SelfOnly` | 23 |
+| `@Protected` | **0 — exported and used by nothing** |
+| undecorated, refuses in the handler | 19 |
+| public on purpose, reason recorded | 68 |
+| **awaiting a decision** | **30** (H-12) |
+
+**The runtime default is deliberately untouched.** Flipping the guard to
+refuse-by-default would change a hundred genuinely public routes in one
+commit — the kind of change that takes a platform down to fix something
+not yet broken. The default can no longer be *extended* instead, which is
+the same protection with none of the blast radius.
+
+**The census is verified against the framework, not trusted.** It parses
+controller files, so it was checked against Nest's own route table: boot
+the API, read every `Mapped {...}` line, diff. **199 for 199, no
+differences.** It also asserts its own completeness — every HTTP
+decorator it counts must appear in the output, because a census that
+silently skips a route reports a clean API while the skipped route is the
+open one.
+
+**Its own first defect was the one it exists to find.** Scanning only
+upwards for decorators missed every route in the newsletter controller,
+which writes `@Get('console')` *above* its `@AdminOnly()`. The report was
+one step from asserting that anybody could send email to the whole list.
+Nest puts a method's decorators in one contiguous run and does not care
+about their order; it is now read in both directions. A security check
+that cries wolf is spent the first time it does it.
+
+**The assertion that matters most is the least obvious one.** Nineteen
+routes are safe only because their handler calls a private `session(req)`
+that throws `UnauthorizedException`, and six controllers each keep their
+own copy. Change one to return `null` — a reasonable-looking refactor
+while adding an optional-session route — and every route in that
+controller opens at once, with no decorator changed and nothing in the
+diff that looks like security. So the mechanism the census *claims* is
+checked rather than trusted, which is the difference between a census and
+a guarantee.
+
+Each assertion was confirmed by breaking it: a helper that stops throwing,
+a new undecorated `:userId` route (the failure names the file and line),
+and a stale entry in the decision file. All three failed the suite.
+
+**What this does not do.** It proves no route is *unintentionally* open.
+It says nothing about whether a guarded route's logic is right, whether a
+service leaks across accounts beneath a correct guard, or whether a
+dependency has a hole. It is one defect class, closed properly.
+
+---
+
 ## Watch list
 
 **The API has not deployed since 19 August 2026. Root cause found and
