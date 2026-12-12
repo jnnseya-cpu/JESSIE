@@ -224,6 +224,15 @@ export class BlogController {
     return { ...result, slug: body.slug };
   }
 
+  /*
+   * Admin, because the blog being public does not make its performance
+   * public. This returned the view summary and the post leaderboard to
+   * anybody who asked — which reads to a competitor as a list of what
+   * works here and what does not, and to anybody else as a measurement
+   * surface nobody meant to publish. Nothing on the site calls it; the
+   * console does.
+   */
+  @AdminOnly()
   @Get('analytics')
   async summary() {
     const [summary, posts] = await Promise.all([

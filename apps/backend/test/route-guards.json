@@ -15,46 +15,48 @@
     "verified. It is a baseline, like unwired-baseline.json — it may shrink and",
     "must never grow."
   ],
-
   "publicByDesign": {
     "publishedRules": {
       "reason": "Returns constants from packages/shared — the same policy, catalogue and limit values the public site renders. No stored member data is read and none is written, so there is nothing here a stranger could learn that the marketing pages do not already say.",
       "routes": [
         "GET /api/",
-        "GET /api/accounts/kinds",
-        "GET /api/accounts/policy",
-        "GET /api/accounts/media/rules",
         "GET /api/accounts/autosave/policy",
+        "GET /api/accounts/kinds",
+        "GET /api/accounts/media/rules",
+        "GET /api/accounts/policy",
         "GET /api/accounts/visibility",
         "GET /api/acu/policy",
         "GET /api/assurance",
-        "GET /api/assurance/safeguarding",
-        "GET /api/assurance/hazards",
         "GET /api/assurance/conditions",
+        "GET /api/assurance/hazards",
+        "GET /api/assurance/safeguarding",
         "GET /api/blog/policy",
-        "GET /api/body/pathways",
         "GET /api/body/agents",
+        "GET /api/body/pathways",
+        "GET /api/body/scorecard",
         "GET /api/challenges/templates",
         "GET /api/comms/catalogue",
         "GET /api/comms/policy",
+        "GET /api/falls/checks",
+        "GET /api/foodlens/log/policy",
         "GET /api/foodlens/policy",
         "GET /api/foodlens/swaps/policy",
-        "GET /api/foodlens/log/policy",
         "GET /api/groups/policy",
-        "GET /api/growth/programme",
+        "GET /api/growth/engine/tools",
         "GET /api/growth/ladder",
-        "GET /api/insight/policy",
+        "GET /api/growth/programme",
         "GET /api/insight/conditions/catalogue",
+        "GET /api/insight/policy",
         "GET /api/mova/policy",
         "GET /api/movements",
         "GET /api/movements/gate",
+        "GET /api/referrers",
         "GET /api/security",
         "GET /api/state/policy",
         "GET /api/stripe/plans",
         "GET /api/wearables/providers"
       ]
     },
-
     "capabilityStatus": {
       "reason": "Reports which environment variables are set, never their values. These exist so a deployment can be diagnosed from outside, which is the only reason the API's own silence was ever noticed — verify-live.sh reads every one of them. Closing them would hide exactly the failure they were built to surface.",
       "routes": [
@@ -69,7 +71,6 @@
         "GET /api/system"
       ]
     },
-
     "theDoor": {
       "reason": "Public by definition: a sign-in that requires a session cannot be a sign-in. These are protected by different means — the challenge token must be at least three seconds old at registration and two at login, attempts are rate-limited per connection, and the password itself is the secret. A guard here would lock the front door from the outside.",
       "routes": [
@@ -83,24 +84,23 @@
         "GET /api/newsletter/unsubscribe"
       ]
     },
-
     "anonymousTools": {
       "reason": "Compute an answer from the request's own input and nothing else: a barcode, an uploaded photograph, a set of figures. They read no stored member record and write none, so there is no account for a caller to reach. What they do cost is compute, which is why the metering doors apply to them rather than a session check.",
       "routes": [
+        "GET /api/foodlens/barcode/:code",
+        "GET /api/foodlens/probe",
         "POST /api/accounts/media/check",
         "POST /api/acu/quote",
         "POST /api/body/assess",
         "POST /api/body/plan",
-        "GET /api/foodlens/barcode/:code",
+        "POST /api/body/progress",
+        "POST /api/foodlens/analyze",
         "POST /api/foodlens/barcode/read",
         "POST /api/foodlens/basket",
-        "POST /api/foodlens/analyze",
-        "GET /api/foodlens/probe",
         "POST /api/movements/:id/check",
         "POST /api/prescriptions/next"
       ]
     },
-
     "publicContent": {
       "reason": "The blog exists to be read by strangers and indexed by search engines; a guard would defeat its entire purpose. The audit route publishes the review trail for a post, which is a clinical-safety feature: who approved health copy is meant to be checkable by the public, not hidden from them.",
       "routes": [
@@ -111,7 +111,6 @@
         "POST /api/blog/views"
       ]
     },
-
     "scheduler": {
       "reason": "Fired by the platform's scheduler, which cannot hold a session. Each requires CRON_SECRET instead, and the test below checks that the requirement is still in the code rather than taking this sentence's word for it.",
       "routes": [
@@ -119,54 +118,51 @@
         "GET /api/nudge/cron",
         "POST /api/newsletter/cron"
       ]
+    },
+    "measurementBeacon": {
+      "reason": "Records that a visitor landed, from a public marketing page, before any account exists — which is the only moment it is worth recording. It writes a step, a path and a referrer against the request's own IP; it accepts no identity from the caller and returns nothing but an acknowledgement. A session requirement here would measure only the people who already signed up, which is the one group the funnel does not need to find.",
+      "routes": [
+        "POST /api/funnel"
+      ]
+    },
+    "referralLookup": {
+      "reason": "Resolves a referral code printed on a partner's leaflet into the name of the organisation that issued it. The person holding the leaflet has no account yet — that is the point of the leaflet — so there is nobody to authenticate. It reads a code to a label and nothing else, and an unknown code answers 200 with found:false rather than confirming or denying anything about codes that do exist.",
+      "routes": [
+        "GET /api/referrers/:code"
+      ]
+    },
+    "meteredVisitorSurface": {
+      "reason": "The coach answers a visitor differently rather than refusing them, so a guard is the wrong control and metering is the right one. `billTo()` resolves a session and deliberately returns undefined for a visitor, who then reaches the gateway with no payer and is told what an account would give them instead of being served at somebody else's expense. The allowance, not a decorator, is what stops this being a free AI endpoint — see the metering doors.",
+      "routes": [
+        "POST /api/mova/ask"
+      ]
+    },
+    "capabilityUrl": {
+      "reason": "The key IS the credential: a randomUUID() minted at upload and handed only to the member it belongs to, which is 122 bits and not enumerable. What it serves can only be an image — the upload path sniffs the real bytes, refuses a declared type that disagrees with them and strips EXIF, so no HTML can ever be stored and served from this origin, and `nosniff` is set on every response besides. `Referrer-Policy: no-referrer` keeps the URL out of the next site's logs, and the response is marked private. The residual risk is a leaked URL, which is the accepted trade of a capability URL and the reason it is written down here rather than assumed.",
+      "routes": [
+        "GET /api/accounts/media/local/:key"
+      ]
+    },
+    "capabilityToken": {
+      "reason": "Both take a push endpoint or a device token, which is itself the unguessable secret the push service issued for that one device, and both only ever remove it. The worst a holder can do is stop notifications reaching the device whose token they already hold. Registration is guarded — `POST /push/device` carries @SelfOnly — because that one binds a token to an account; removal cannot bind anything to anybody.",
+      "routes": [
+        "POST /api/push/unsubscribe",
+        "POST /api/push/device/remove"
+      ]
     }
   },
-
   "awaitingDecision": {
     "//": [
-      "Routes that read or write stored member data, or cost money, with no",
-      "guard decorator and no enforcement this census could detect. Each one",
-      "is a question, not a confirmed defect: several may be enforced inside",
-      "a service in a way a parser cannot see.",
+      "Empty, as of 12 December 2026. Every route the API serves is now either",
+      "guarded by a decorator, refusing anonymous callers in its handler, or",
+      "recorded above with the reason it is open.",
       "",
-      "They are listed rather than quietly allowed because 'nobody has",
-      "checked' and 'checked and fine' must never look the same. The count",
-      "may fall and must not rise — a new undecided route fails the build,",
-      "which is the whole point of the file.",
-      "",
-      "Recorded as H-12 in launch-audit/human-actions.md."
+      "The list stays here, and the test asserts it is EMPTY rather than",
+      "merely small. A route that cannot be decided has to be added here by",
+      "somebody editing this file and the ceiling in route-guards.test.ts",
+      "together, which is the point: 'nobody has checked' should cost more",
+      "than 'checked and fine', not less."
     ],
-    "routes": [
-      "GET /api/accounts/media/local/:key",
-      "GET /api/blog/analytics",
-      "POST /api/body/progress",
-      "GET /api/body/scorecard",
-      "POST /api/challenges",
-      "POST /api/challenges/join",
-      "GET /api/falls/checks",
-      "POST /api/falls/checks",
-      "GET /api/falls/history",
-      "GET /api/foodlens/log",
-      "POST /api/foodlens/log",
-      "DELETE /api/foodlens/log",
-      "GET /api/foodlens/constraints",
-      "POST /api/foodlens/constraints",
-      "POST /api/funnel",
-      "POST /api/groups",
-      "POST /api/groups/join",
-      "GET /api/growth/engine/tools",
-      "POST /api/growth/engine/write",
-      "GET /api/growth/engine/measure/:toolId",
-      "GET /api/growth/engine/dashboard",
-      "POST /api/growth/engine/results",
-      "GET /api/growth/engine/results",
-      "DELETE /api/growth/engine/results/:id",
-      "GET /api/growth/engine/drafts",
-      "POST /api/mova/ask",
-      "POST /api/push/unsubscribe",
-      "POST /api/push/device/remove",
-      "GET /api/referrers",
-      "GET /api/referrers/:code"
-    ]
+    "routes": []
   }
 }

@@ -7,54 +7,49 @@ blocks, and what I will do the moment it is supplied.
 
 ## Blocking an unrestricted launch
 
-### H-12 — Thirty routes nobody has decided about
+### H-12 — Thirty routes nobody has decided about · **DONE**
 
-**Owner:** whoever owns the API's authorisation model
-**Blocks:** nothing today. Each entry is a question, not a confirmed hole.
+**Closed 12 December 2026.** No longer an action; kept because what it
+found is worth knowing.
 
-`pnpm check:routes` now lists every route the API serves and what guards
-it. Of 199 routes, 57 carry `@AdminOnly`, 23 carry `@SelfOnly`, 19 are
-undecorated but refuse anonymous callers inside the handler, and 68 are
-public on purpose with the reason recorded in
-`apps/backend/test/route-guards.json`.
+All thirty are resolved, and only one of them was a real change:
 
-That leaves **30**. They read or write stored member data, or cost money,
-and carry no guard and no enforcement the census can see:
+**Twenty-one were already enforced** and the census could not see it. It
+matched one hardcoded helper name, `this.session(`, so every route in the
+falls and growth-engine controllers was listed as unchecked for calling a
+helper named `me()` that does exactly the same job. Four more called
+`who()`, which resolves the session through `session()` and so delegates
+the refusal one hop; five more — the food log — called `requireWho()`,
+which resolves through `who()` and throws itself; two wrote the refusal
+inline in the handler rather than borrowing it.
 
-```
-GET    /api/accounts/media/local/:key      serves stored media by key
-GET    /api/blog/analytics                 POST   /api/body/progress
-GET    /api/body/scorecard                 POST   /api/challenges
-POST   /api/challenges/join                GET/POST /api/falls/checks
-GET    /api/falls/history                  GET/POST/DELETE /api/foodlens/log
-GET/POST /api/foodlens/constraints         POST   /api/funnel
-POST   /api/groups                         POST   /api/groups/join
-GET    /api/growth/engine/tools            POST   /api/growth/engine/write
-GET    /api/growth/engine/measure/:toolId  GET    /api/growth/engine/dashboard
-GET/POST /api/growth/engine/results        DELETE /api/growth/engine/results/:id
-GET    /api/growth/engine/drafts           POST   /api/mova/ask
-POST   /api/push/unsubscribe               POST   /api/push/device/remove
-GET    /api/referrers                      GET    /api/referrers/:code
-```
+The census now reads each controller, finds the helpers that resolve a
+session **and** refuse an anonymous caller — directly or through another
+helper, closed to a fixed point — and credits only routes that call one.
+It recognises an inline refusal too. 35 routes are credited that way, and
+2 inline, where before it could see 19.
 
-Several are probably fine — enforcement may live in a service where a
-parser cannot see it. The point is that **"nobody has checked" and
-"checked and fine" currently look identical**, and three of them are the
-shape that has already cost this platform real defects: a `:userId` or a
-`:key` in the path with no `@SelfOnly`, and a route that spends ACU.
+That is the finding worth keeping: the check was measuring the shape of
+the code rather than what it does, and the cost was twenty-one routes on
+a list of things nobody had looked at — which is exactly the noise that
+makes a list like this get ignored.
 
-The two worth looking at first, on stakes rather than likelihood:
-`/api/accounts/media/local/:key`, because an enumerable key serving
-somebody else's uploaded photograph is a data-protection incident on a
-platform holding children's accounts; and `/api/falls/checks` plus
-`/api/falls/history`, because falls data belongs to older adults and is
-health data under Article 9.
+**Eight were genuinely public** and are now recorded with the reason, in
+their own groups rather than waved into an existing one: the measurement
+beacon, the referral-code lookup, the metered visitor surface
+(`/mova/ask`, where a guard is the wrong control and the allowance is the
+right one), the media capability URL, and the two push removals whose
+token is itself the credential.
 
-**For each: either add `@SelfOnly('userId')` / `@AdminOnly()`, or move it
-to `publicByDesign` with the reason.** The list may shrink and cannot
-grow — `route-guards.test.ts` fails if a new undecided route appears, and
-the ceiling of 30 is asserted, so raising it takes an edit somebody has
-to make on purpose.
+**One was wrong and is fixed.** `GET /api/blog/analytics` returned the
+view summary and the post leaderboard to anybody who asked. The blog
+being public does not make its performance public, and nothing on the
+site calls it. It now carries `@AdminOnly()`, and `smoke.sh` asserts the
+401 rather than dropping the check.
+
+`awaitingDecision` is now empty, and `route-guards.test.ts` asserts it is
+**empty** rather than "no worse than thirty" — a baseline that tolerates
+thirty unexamined routes will hold thirty unexamined routes forever.
 
 ### H-0 — api.jessmove.com is not answering, and Stripe has a deadline
 

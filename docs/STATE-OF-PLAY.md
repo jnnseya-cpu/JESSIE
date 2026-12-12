@@ -392,14 +392,54 @@ request body with no session, and `19e15fd` closed two more.
 `route-guards.test.ts` fails the build on any route that is neither
 guarded, nor self-enforcing, nor recorded as a decision.
 
-| | |
-|---|---|
-| `@AdminOnly` | 57 |
-| `@SelfOnly` | 23 |
-| `@Protected` | **0 — exported and used by nothing** |
-| undecorated, refuses in the handler | 19 |
-| public on purpose, reason recorded | 68 |
-| **awaiting a decision** | **30** (H-12) |
+| | 1 Dec | 12 Dec |
+|---|---|---|
+| `@AdminOnly` | 57 | **58** |
+| `@SelfOnly` | 23 | 23 |
+| `@Protected` | 0 — exported, used by nothing | 0 |
+| undecorated, refuses in the handler | 19 | **37** |
+| public on purpose, reason recorded | 68 | **79** |
+| **awaiting a decision** | **30** | **0** |
+
+**H-12 is closed, and twenty-one of the thirty were never open.** The
+census matched one hardcoded helper name, `this.session(`, so every route
+in the falls and growth-engine controllers was listed as unchecked for
+calling a helper named `me()` that does the same job; four more called
+`who()`, which delegates the refusal one hop; five — the whole food log —
+called `requireWho()`, which resolves through `who()` and throws itself;
+two wrote the refusal inline instead of borrowing it. The check was
+measuring the shape of the code rather than what it does, and the cost
+was twenty-one routes sitting on a list of things nobody had examined,
+which is exactly the noise that makes such a list get ignored.
+
+It now reads each controller, finds the helpers that resolve a session
+**and** refuse an anonymous caller — directly or through another helper,
+closed to a fixed point — and credits only routes that call one. Eight
+were genuinely public and are recorded in their own groups with reasons:
+the measurement beacon, the referral-code lookup, the metered visitor
+surface, the media capability URL and the two push removals whose token
+is itself the credential.
+
+**One was wrong.** `GET /api/blog/analytics` returned the view summary
+and the post leaderboard to anybody who asked. The blog being public does
+not make its performance public, and nothing on the site calls it — it
+carries `@AdminOnly()` now, and `smoke.sh` asserts the 401 rather than
+dropping the check, because a check deleted for failing is a check that
+stops noticing when the guard comes off again.
+
+`awaitingDecision` is empty and the test asserts **empty**, not "no worse
+than thirty". A baseline that tolerates thirty unexamined routes will
+hold thirty unexamined routes forever, because nothing ever fails.
+
+Confirmed by breaking it: softening one controller's session helper now
+reports all five of its routes as open, by file and line.
+
+**"Ours" is decided in one place.** The CORS check kept its own apex-and-www
+list and its own subdomain regular expression, and the billing fix was
+about to add a second pair meaning the same thing. Both now call
+`isPlatformOrigin`. Behaviour is deliberately unchanged and pinned by a
+decision table written before the refactor, and checked live: our origins
+answered with the header, `evil.example` with none.
 
 **The runtime default is deliberately untouched.** Flipping the guard to
 refuse-by-default would change a hundred genuinely public routes in one

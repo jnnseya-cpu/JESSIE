@@ -130,18 +130,25 @@ test('every public group states a reason, and no route is in two groups', () => 
   }
 });
 
-test('the undecided list may shrink and must never grow', () => {
+test('nothing is awaiting a decision', () => {
   /*
-   * The same shape as unwired-baseline.json and unreachable-baseline.json:
-   * a known quantity of unfinished business that cannot quietly increase.
-   * Lowering this number is the work; raising it needs somebody to edit
-   * this line and notice they are doing it.
+   * This was a ceiling of thirty on 1 December and is zero now. Every
+   * route the API serves is guarded, refuses anonymous callers in its
+   * handler, or is written down with the reason it is open.
+   *
+   * Asserting empty rather than "no worse than before" is the whole
+   * difference. A baseline that allows thirty unexamined routes is a
+   * baseline that will hold thirty unexamined routes forever, because
+   * nothing ever fails. At zero, the next route somebody cannot classify
+   * has to be added to the file AND this number raised, in the same
+   * commit, by a person who can see what they are doing.
    */
-  assert.ok(
-    awaiting.size <= 30,
-    `${awaiting.size} routes are awaiting a decision. The agreed ceiling is 30 ` +
-      'and it only ever comes down. If a new route genuinely needs reviewing, ' +
-      'decide it instead of raising the ceiling.',
+  assert.deepEqual(
+    [...awaiting],
+    [],
+    'Routes are awaiting a decision again. Decide them — add a decorator, or ' +
+      'record the route in route-guards.json with the reason it is open — ' +
+      'rather than parking them here.',
   );
 });
 
@@ -194,26 +201,46 @@ test('every private session() helper still refuses an anonymous caller', () => {
   );
 });
 
-test('the helper pattern is still the only undecorated enforcement claimed', () => {
+test('a route credited with refusing anonymous callers sits beside a refusal', () => {
   /*
-   * The census recognises four mechanisms. If a controller starts
-   * enforcing some fifth way, the census cannot see it, reports the route
-   * as unaccounted, and the first test fails — which is the safe
-   * direction. This asserts the inverse: that no route is claiming a
-   * mechanism the census merely pattern-matched into existence. Every
-   * route the census says is self-enforcing must name a helper that this
-   * file has just proved refuses.
+   * The census no longer looks for one hardcoded helper name. It reads
+   * each controller, finds the helpers that resolve a session and throw
+   * — directly, or through another helper, closed to a fixed point — and
+   * credits only routes that call one of those. That change took the
+   * undecided list from thirty to eleven on its own, because eight
+   * routes were only ever "unchecked" for calling a helper named `me()`
+   * rather than `session()`.
+   *
+   * This asserts the floor the census cannot fake: a file credited with
+   * handler enforcement must actually contain a refusal. If somebody
+   * softens the helper so it returns null instead of throwing, the
+   * census stops crediting those routes and the first test in this file
+   * reports every one of them as unaccounted — which is the behaviour
+   * worth having, and is confirmed by breaking it.
    */
-  const claimed = census().filter(
-    (r) => r.guards.length === 0 && r.mechanisms.includes('session-helper'),
+  const credited = census().filter(
+    (r) =>
+      r.guards.length === 0 &&
+      (r.mechanisms.includes('session-helper') || r.mechanisms.includes('inline-refusal')),
   );
-  assert.ok(claimed.length > 0, 'the session-helper mechanism matched nothing — the census changed shape');
-  for (const route of claimed) {
-    const text = readFileSync(join(REPO, route.file), 'utf8');
-    assert.match(
-      text,
-      /private session\(/,
-      `${key(route)} is credited with the session helper, but ${route.file} has none`,
-    );
-  }
+  assert.ok(
+    credited.length > 30,
+    `only ${credited.length} routes are credited with refusing anonymous callers. ` +
+      'That number has only ever gone up; a fall means the census stopped ' +
+      'recognising a pattern and those routes are now reported as open.',
+  );
+
+  const withoutRefusal = [
+    ...new Set(
+      credited
+        .filter((r) => !/throw new UnauthorizedException\(/.test(readFileSync(join(REPO, r.file), 'utf8')))
+        .map((r) => r.file),
+    ),
+  ];
+  assert.deepEqual(
+    withoutRefusal,
+    [],
+    'These controllers are credited with refusing anonymous callers and contain ' +
+      'no refusal at all:\n  ' + withoutRefusal.join('\n  '),
+  );
 });

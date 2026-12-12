@@ -54,7 +54,15 @@ DRIVING='{"userId":"u_1","mode":"momentum","availableSeconds":900,"capabilityNor
 SHORT='{"userId":"u_1","mode":"momentum","availableSeconds":5,"capabilityNormaliser":1,"permittedVariants":["seated"],"signals":{"userId":"u_1","motionState":"still","locationClass":"office","onCall":false,"doNotDisturb":false,"localHour":14,"consentedSignals":["motion"]}}'
 
 echo "reads"
-for p in /health /system /movements /movements/gate /body/pathways /body/scorecard /body/agents /acu/policy /blog/policy /blog/posts /blog/analytics /comms/policy /comms/catalogue /growth/programme /growth/ladder /stripe/status /stripe/plans /mail/status /accounts/kinds /accounts/media/rules /accounts/autosave/policy /auth/status /accounts/storage/status /db/status /wearables/providers /foodlens/policy /push/status; do t GET $p 200; done
+for p in /health /system /movements /movements/gate /body/pathways /body/scorecard /body/agents /acu/policy /blog/policy /blog/posts /comms/policy /comms/catalogue /growth/programme /growth/ladder /stripe/status /stripe/plans /mail/status /accounts/kinds /accounts/media/rules /accounts/autosave/policy /auth/status /accounts/storage/status /db/status /wearables/providers /foodlens/policy /push/status; do t GET $p 200; done
+
+# Blog analytics is no longer one of the public reads. The blog being
+# public does not make its performance public: the summary and the post
+# leaderboard are a list of what works here, and nothing on the site asks
+# for them. 401 to an anonymous caller is the point of the change, so it
+# is asserted rather than removed — a check deleted because it started
+# failing is a check that stops noticing when the guard comes off again.
+t GET /blog/analytics 401
 echo "reads that need a session"
 for p in /ai/providers /acu/balance/u_smoke /blog/agent/gaps /comms/stats /comms/deliveries /db/verify; do ta GET $p 200; done
 echo "writes - valid"

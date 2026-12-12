@@ -1,4 +1,5 @@
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
+import { isPlatformOrigin } from '@jessmove/shared';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AllowanceFilter } from './common/allowance.filter';
 import { InstructionFilter } from './common/instruction.filter';
@@ -114,22 +115,28 @@ export function configureApp(app: INestApplication): INestApplication {
     .map((o) => o.trim())
     .filter(Boolean);
 
-  const always = [
-    'https://www.jessmove.com',
-    'https://jessmove.com',
-    'http://localhost:3000',
-    'http://localhost:3100',
-  ];
-  const origins = [...new Set([...configured, ...always])];
-
+  /*
+   * "Ours" is decided in one place.
+   *
+   * This had its own apex-and-www list and its own subdomain regular
+   * expression, and the billing routes were about to grow a second pair
+   * meaning the same thing. Two definitions of which origins belong to
+   * this platform drift, and the day they disagree one of them is wrong
+   * in the permissive direction. `isPlatformOrigin` is now the only one,
+   * shared with the redirect check in packages/shared.
+   *
+   * Behaviour is deliberately unchanged: the apex, www, any single-label
+   * subdomain over https — which is what a preview deployment aliases to
+   * — plus localhost, plus anything CORS_ORIGINS names. Localhost stays
+   * allowed in every environment because that is what this already did;
+   * narrowing it is a separate decision with its own way of going wrong,
+   * and quietly folding it into a refactor is how a working deployment
+   * breaks for a reason nobody can find.
+   */
   app.enableCors({
-    // A preview deployment gets its own generated hostname, so the site's
-    // own subdomains are matched rather than listed.
     origin: (origin: string | undefined, done: (err: Error | null, allow?: boolean) => void) => {
       if (!origin) return done(null, true); // curl, health checks, native apps
-      const allowed =
-        origins.includes(origin) || /^https:\/\/[a-z0-9-]+\.jessmove\.com$/i.test(origin);
-      done(null, allowed);
+      done(null, configured.includes(origin) || isPlatformOrigin(origin, { allowLocalhost: true }));
     },
     credentials: true,
   });

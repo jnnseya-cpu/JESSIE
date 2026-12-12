@@ -78,6 +78,85 @@ export function census() {
     const lines = text.split('\n');
     const rel = file.slice(REPO.length + 1);
 
+    /*
+     * The helpers in THIS controller that refuse an anonymous caller,
+     * found rather than assumed.
+     *
+     * This used to look for one hardcoded name, `this.session(`, and so
+     * it reported every route in the falls and growth-engine controllers
+     * as unenforced — they call a helper named `me()` that does exactly
+     * the same job. Eight routes sat on a list of things nobody had
+     * checked because a parser was matching a word instead of a
+     * behaviour.
+     *
+     * A helper qualifies only by throwing: it must resolve a session
+     * from the request AND throw UnauthorizedException when there is
+     * none. `foodlens.who()` and `mova.billTo()` resolve a session and
+     * deliberately return undefined instead, because those surfaces
+     * serve a visitor differently rather than refusing them — so they
+     * are not enforcement and are not counted as any.
+     */
+    const helper = /private\s+(?:async\s+)?(\w+)\s*\([^)]*\breq\b[^)]*\)[\s\S]{0,600}?\n  \}/g;
+    const helpers = [];
+    for (let m = helper.exec(text); m !== null; m = helper.exec(text)) {
+      helpers.push({ name: m[1], body: m[0] });
+    }
+    /*
+     * A helper may resolve the session itself, or delegate to one that
+     * does — `foodlens.requireWho()` calls `who()` and throws on an
+     * empty answer. Reading only the direct resolvers missed all five
+     * food-log routes, which is the same mistake one level in: matching
+     * the shape of the code instead of what it does.
+     *
+     * One hop, not a full call graph. Two hops has never appeared here,
+     * and a helper that is three calls away from the thing that refuses
+     * is not something to infer safety from — it would land back on the
+     * undecided list, which is the safe direction.
+     */
+    /*
+     * Two ways a helper can refuse, and both are in use here.
+     *
+     * It resolves the session itself and throws — `session()`, `me()`.
+     * Or it gets the session from another helper and throws on an empty
+     * answer — `foodlens.requireWho()` calls `who()`, which returns
+     * undefined for a visitor, and turns that into a 401.
+     */
+    const resolvers = new Set(
+      helpers.filter((h) => /tokenFrom\(|this\.auth\.verify\(/.test(h.body)).map((h) => h.name),
+    );
+    const refuses = new Set(
+      helpers
+        .filter((h) => {
+          if (!/throw new UnauthorizedException\(/.test(h.body)) return false;
+          return (
+            resolvers.has(h.name) ||
+            [...resolvers].some((r) => new RegExp(`this\\.${r}\\(`).test(h.body))
+          );
+        })
+        .map((h) => h.name),
+    );
+    /*
+     * A helper also refuses if it calls one that does. `challenges.who()`
+     * and `groups.who()` resolve a session through `this.session(req)`
+     * and add a display name; the throw is one call away, and four
+     * routes were on the undecided list because of it.
+     *
+     * Closed to a fixed point rather than one hop, which costs nothing
+     * on ten helpers and means the answer does not depend on the order
+     * they happen to be written in.
+     */
+    for (let changed = true; changed; ) {
+      changed = false;
+      for (const h of helpers) {
+        if (refuses.has(h.name)) continue;
+        if ([...refuses].some((r) => new RegExp(`this\\.${r}\\(`).test(h.body))) {
+          refuses.add(h.name);
+          changed = true;
+        }
+      }
+    }
+    const refusing = [...refuses];
+
     // The class prefix, and any guard applied to the whole controller.
     const controllerLine = lines.findIndex((l) => /^\s*@Controller\(/.test(l));
     const prefix = controllerLine === -1 ? '' : (firstArg(lines[controllerLine]) ?? '');
@@ -160,7 +239,22 @@ export function census() {
       const bodyEnd = lines.findIndex((l, k) => k > i && HTTP.test(l));
       const body = lines.slice(i, bodyEnd === -1 ? lines.length : bodyEnd).join('\n');
       const mechanisms = [];
-      if (/this\.session\(/.test(body)) mechanisms.push('session-helper');
+      if (refusing.some((name) => new RegExp(`this\\.${name}\\(`).test(body))) {
+        mechanisms.push('session-helper');
+      }
+      /*
+       * The same refusal written out in the handler instead of borrowed
+       * from a helper. `foodlens.constraints` resolves the session with
+       * `who(req)`, which answers undefined for a visitor, and turns
+       * that into a 401 on the next line with a sentence worth reading.
+       * It is enforcement; it just does not live in a helper.
+       */
+      else if (
+        [...resolvers].some((r) => new RegExp(`this\\.${r}\\(`).test(body)) &&
+        /throw new UnauthorizedException\(/.test(body)
+      ) {
+        mechanisms.push('inline-refusal');
+      }
       if (/@CurrentSession\(\)/.test(body)) mechanisms.push('current-session-param');
       if (/CRON_SECRET|cronSecret/.test(body)) mechanisms.push('cron-secret');
       if (/verifyWebhook|stripe-signature/.test(body)) mechanisms.push('webhook-signature');
@@ -206,7 +300,7 @@ if (process.argv.includes('--json')) {
     console.log(`  @${g}`.padEnd(24) + `${n}`);
   }
   console.log('  no decorator'.padEnd(24) + `${undecorated.length}`);
-  for (const m of ['session-helper', 'current-session-param', 'cron-secret', 'webhook-signature']) {
+  for (const m of ['session-helper', 'inline-refusal', 'current-session-param', 'cron-secret', 'webhook-signature']) {
     const n = undecorated.filter((r) => r.mechanisms.includes(m)).length;
     if (n) console.log(`    of those, ${m}`.padEnd(24) + ` ${n}`);
   }

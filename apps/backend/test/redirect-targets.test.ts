@@ -141,6 +141,58 @@ test('both billing layers check the URL, not just the DTO', () => {
   );
 });
 
+test('CORS still answers exactly as it did before it shared the predicate', () => {
+  /*
+   * The CORS check kept its own apex-and-www list and its own subdomain
+   * regular expression, and the billing fix was about to add a second
+   * pair meaning the same thing. It now calls `isPlatformOrigin`.
+   *
+   * A refactor of a security control is only safe if its answers are
+   * written down first, so this is the decision table it had on the day
+   * it changed — browser origins only, no paths, exactly as an `Origin`
+   * header arrives. Any difference here is a difference in who may call
+   * this API from a browser with credentials attached.
+   */
+  const allowed = [
+    'https://jessmove.com',
+    'https://www.jessmove.com',
+    'https://api.jessmove.com',
+    'https://jessie-move-preview-abc123.jessmove.com',
+    'http://localhost:3000',
+    'http://localhost:3100',
+  ];
+  const refused = [
+    'https://evil.example',
+    'https://jessmove.com.evil.example',
+    'https://notjessmove.com',
+    'http://www.jessmove.com', // plain http, even for our own name
+    'https://deep.sub.jessmove.com', // two labels, which no preview uses
+    'null',
+    '',
+  ];
+  for (const origin of allowed) {
+    assert.equal(
+      isPlatformOrigin(origin, { allowLocalhost: true }),
+      true,
+      `${origin} was allowed before and must still be`,
+    );
+  }
+  for (const origin of refused) {
+    assert.equal(
+      isPlatformOrigin(origin, { allowLocalhost: true }),
+      false,
+      `${origin} was refused before and must still be`,
+    );
+  }
+
+  const setup = readFileSync(join(SRC, 'setup.ts'), 'utf8');
+  assert.ok(
+    !/\[a-z0-9-\]\+\\\.jessmove/.test(setup),
+    'the hand-rolled subdomain regular expression is back beside the shared one',
+  );
+  assert.match(setup, /isPlatformOrigin\(origin/, 'CORS must use the shared predicate');
+});
+
 test('the session cookie is never Secure-by-environment again', () => {
   const controller = readFileSync(join(SRC, 'auth', 'auth.controller.ts'), 'utf8');
 

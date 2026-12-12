@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { isPlatformOrigin } from '@jessmove/shared';
 import { test } from 'node:test';
 import { isLocalDatabase, needsSsl, poolOptions } from '../src/db/pg.ts';
 
@@ -73,10 +74,21 @@ test('the site can always call its own API, whatever CORS_ORIGINS says', () => {
   // variable unset, that means the live site cannot call its own API and
   // every signed-in screen is broken — with a browser console error
   // nobody outside the browser ever sees.
+  //
+  // This used to read the three origins out of setup.ts as literal text.
+  // They now live in packages/shared, because the billing routes need the
+  // same answer and two lists meaning "ours" drift apart. Asking the
+  // predicate is the better test anyway: the old one passed on a file
+  // that merely mentioned the right strings.
+  assert.equal(isPlatformOrigin('https://www.jessmove.com'), true);
+  assert.equal(isPlatformOrigin('https://jessmove.com'), true);
+  assert.equal(
+    isPlatformOrigin('https://jessie-move-preview-abc123.jessmove.com'),
+    true,
+    'a preview subdomain is matched, not listed',
+  );
   const setup = readFileSync(new URL('../src/setup.ts', import.meta.url), 'utf8');
-  assert.match(setup, /https:\/\/www\.jessmove\.com/);
-  assert.match(setup, /https:\/\/jessmove\.com/);
-  assert.match(setup, /jessmove\\\.com\$/, 'a preview subdomain is matched, not listed');
+  assert.match(setup, /isPlatformOrigin\(origin/, 'CORS must consult it');
   assert.match(setup, /credentials: true/);
 });
 
