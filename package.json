@@ -71,7 +71,32 @@
       "Re-run `pnpm audit` after any dependency change. A stale floor here is",
       "indistinguishable from no floor at all: brace-expansion and fast-uri",
       "were already listed when this was last checked, and both were pinned",
-      "below the release that fixed them."
+      "below the release that fixed them.",
+      "",
+      "December 2026 sweep: 38 advisories down to 26, and the critical one gone.",
+      "cross-spawn (critical, command injection), ws (DoS), protobufjs, tar,",
+      "glob, minimatch and terser were all raised to the release carrying the",
+      "fix, each inside its own major. Next.js moved 15.5.28 -> 15.5.29 in",
+      "apps/frontend for an SVG rejection bypass in image optimization, which",
+      "is the only one of them on a public request path.",
+      "",
+      "Three are deliberately NOT forced, and this is the reason rather than an",
+      "oversight:",
+      "",
+      "  tar       22 advisories need >=8.0.0. @capacitor/cli@8.5.1 declares",
+      "            ^7.5.3, so tar 8 is a major it was never tested against.",
+      "            The path is apps/mobile > @capacitor/cli > tar: a build-time",
+      "            CLI, reached by extracting an archive during a mobile build,",
+      "            not by anything a request can touch. Pinned to 7.5.24, which",
+      "            is as far as the 7 line goes. Raise it when Capacitor does.",
+      "",
+      "  glob      needs >=14.0.6. @nestjs/cli@11.0.24 pins glob at exactly",
+      "  minimatch 13.0.6, and nest build is how the API is compiled. Forcing a",
+      "            major past an exact pin to fix a moderate issue in a build",
+      "            tool is the wrong trade. Pinned to 13.0.7.",
+      "",
+      "Breaking the build that ships the fix is not a security improvement.",
+      "Both are build-time only; neither is reachable from a request."
     ],
     "overrides": {
       "postcss": "^8.5.18",
@@ -87,7 +112,14 @@
       "zod@4": "^4.6.7",
       "brace-expansion@2": "^2.1.7",
       "fast-uri@3": "^3.1.9",
-      "uuid": "^11.1.1"
+      "uuid": "^11.1.1",
+      "tar@7": "^7.5.24",
+      "cross-spawn@7": "^7.1.1",
+      "ws@8": "^8.23.0",
+      "protobufjs@7": "^7.6.6",
+      "glob@13": "^13.0.7",
+      "minimatch@11": "^11.0.8",
+      "terser@5": "^5.51.3"
     }
   }
 }

@@ -24,16 +24,44 @@ export class AuthController {
     private readonly funnel: FunnelService,
   ) {}
 
-  private setCookie(res: Response, token: string): void {
-    const domain = process.env.COOKIE_DOMAIN; // .jessmove.com in production
-    res.cookie('jm_session', token, {
+  /**
+   * Whether this response may drop the `Secure` flag from the session
+   * cookie — which only a request that arrived at localhost may.
+   *
+   * It used to be `process.env.NODE_ENV === 'production'`, and that is a
+   * security control that fails open. NODE_ENV unset, misspelt, or reset
+   * by a platform change and the session cookie for `.jessmove.com` goes
+   * out without `Secure`, which means the browser will attach it to any
+   * plaintext http:// request to any subdomain — on a café network, to
+   * whoever is listening. Nothing in the suite asserted the flag, and
+   * nothing in a response body shows it, so it would have been wrong
+   * silently and indefinitely.
+   *
+   * The decision now comes from the request in front of us rather than
+   * from the environment, and it is the right way round: secure unless
+   * this is demonstrably local development. A missing or surprising value
+   * now produces a cookie that is too strict to work over plain HTTP,
+   * which somebody notices in a second, instead of one that works
+   * everywhere and protects nothing.
+   */
+  private localRequest(res: Response): boolean {
+    const host = (res.req?.hostname ?? '').toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  }
+
+  private cookieOptions(res: Response, maxAge: number) {
+    return {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      domain,
-      maxAge: SESSION_TTL_SECONDS * 1000,
+      secure: !this.localRequest(res),
+      sameSite: 'lax' as const,
+      domain: process.env.COOKIE_DOMAIN, // .jessmove.com in production
+      maxAge,
       path: '/',
-    });
+    };
+  }
+
+  private setCookie(res: Response, token: string): void {
+    res.cookie('jm_session', token, this.cookieOptions(res, SESSION_TTL_SECONDS * 1000));
   }
 
   /**
@@ -181,14 +209,13 @@ export class AuthController {
 
   @Post('logout')
   logout(@Res({ passthrough: true }) res: Response) {
-    res.cookie('jm_session', '', {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      domain: process.env.COOKIE_DOMAIN,
-      maxAge: 0,
-      path: '/',
-    });
+    /*
+     * Cleared through the same options the cookie was set with. A logout
+     * whose attributes differ from the original does not replace it — the
+     * browser keeps both and keeps sending the live one, so the member
+     * sees a logged-out screen while their session is still valid.
+     */
+    res.cookie('jm_session', '', this.cookieOptions(res, 0));
     return { loggedOut: true };
   }
 

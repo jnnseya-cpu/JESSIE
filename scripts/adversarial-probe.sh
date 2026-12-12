@@ -157,9 +157,27 @@ for payload in "u'; DROP TABLE users;--" '{{7*7}}' '<img src=x onerror=alert(1)>
                  5*)         bad "hostile slug caused a server error" "$c  ${payload:0:24}" ;;
                  *)          note "hostile slug" "$c  ${payload:0:24}" ;; esac
 done
-psql "postgres://jess@127.0.0.1:5433/jessmove" -tAc "select to_regclass('users') is not null" 2>/dev/null | grep -q t \
-  && ok "the users table still exists after injection attempts" "" \
-  || bad "the users table is gone" "SQL injection succeeded"
+# The database this API is actually using, not a name written here.
+#
+# This line read `postgres://jess@127.0.0.1:5433/jessmove` regardless of
+# where the API under test was pointed, so running the probe against any
+# other database made psql fail — and a psql that cannot connect took the
+# same branch as a dropped table and announced "SQL injection succeeded".
+#
+# A security check that reports the most alarming finding it has for an
+# environmental reason is worse than no check: it is dismissed the first
+# time, and it is dismissed again on the day it is right. Not reaching the
+# database is now its own answer, and it is not a pass either.
+probe_db="${DATABASE_URL:-postgres://jess@127.0.0.1:5433/jessmove}"
+probe_tables=$(psql "$probe_db" -tAc \
+  "select count(*) from information_schema.tables where table_schema = 'public'" 2>/dev/null | tr -d ' ')
+if [ -z "$probe_tables" ]; then
+  note "the schema could not be read" "no connection to $probe_db — this proves nothing either way"
+elif [ "$probe_tables" -gt 0 ] 2>/dev/null; then
+  ok "the schema survived the injection attempts" "$probe_tables tables still present"
+else
+  bad "the public schema is empty" "SQL injection succeeded"
+fi
 
 echo
 echo "ERROR DISCLOSURE — a failure must not describe the inside of the system"

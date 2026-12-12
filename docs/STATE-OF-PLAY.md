@@ -249,6 +249,127 @@ this route is not behind one.
 
 ---
 
+## The December 2026 security sweep
+
+A deliberate hunt across the whole system — authorisation, injection,
+secrets, cryptography, uploads, headers, redirects, transport, money and
+dependencies. Most of it came back clean, and the clean parts are worth
+naming because they are the reason the findings are few:
+
+- **SQL** is parameterised everywhere. The handful of interpolated
+  fragments (`${COLUMNS}`, `${sets}`) are code constants and allowlisted
+  column names, never request values.
+- **Uploads** sniff the actual bytes, refuse a declared MIME that does
+  not match them, strip EXIF, and store under a `randomUUID()` key. No
+  stored HTML can be served from the API origin, and `nosniff` is set on
+  every response regardless.
+- **The session token** is HMAC-SHA256 with one construction and no
+  algorithm field, compared in constant time after a length check. Action
+  tokens bind the action name, so one cannot be replayed as another.
+- **Passwords** are scrypt (N=16384, r=8) with a 32-byte salt and the
+  parameters stored beside the hash.
+- **Headers** set nosniff, `no-referrer`, `frame-ancestors 'none'`,
+  `default-src 'none'`, COOP, CORP, Permissions-Policy and two-year HSTS,
+  with `X-Powered-By` removed.
+- **The barcode lookup** strips every non-digit before the code reaches
+  an outbound URL, so there is no SSRF there — a thing worth checking and
+  worth recording as checked.
+- **No secrets are committed.** The only matches are documentation
+  placeholders and the detection patterns in `journeys.mjs`.
+
+Three findings, all now closed.
+
+### 1 · An open redirect on the three billing routes
+
+`/stripe/checkout`, `/stripe/topup` and `/stripe/portal` took
+`successUrl`, `cancelUrl` and `returnUrl` from the request body under
+`@IsUrl({ require_tld: false })` — which accepts any URL anywhere — and
+handed them to Stripe, which redirects the member there after the
+payment or the billing session.
+
+So the member finishes paying and lands on somebody else's page, one step
+after a screen about their card, on a journey that began here. Nothing in
+it looks wrong, and a page in that position can ask for the card again and
+be believed. `@SelfOnly` does not help: the request is the member's own
+and correctly authenticated, with one field of it chosen by somebody
+else. `SameSite=lax` does not help either; it stops a cross-site POST
+carrying the cookie, not a URL the member's own client was persuaded to
+send.
+
+`isPlatformUrl` in `packages/shared/src/origins.ts` now decides it, by
+**parsing** the URL rather than matching it — `https://jessmove.com@evil.example/`
+and `https://jessmove.com.evil.example/` both have host `evil.example`,
+and both would pass a careless `startsWith`. Credentials in the URL are
+refused outright. Checked in the DTO *and* again in the service, because
+the DTO guards the HTTP boundary and the service guards the Stripe call,
+and a value that leaves the platform carrying a member with it should be
+checked where it leaves.
+
+Proven at runtime as a signed-in member: four hostile targets refused
+with 400, and `https://www.jessmove.com/account` passing the URL check
+and failing afterwards on Stripe not being configured — that difference
+is the proof the check ran rather than refusing everything.
+
+### 2 · A session cookie whose `Secure` flag failed open
+
+`secure: process.env.NODE_ENV === 'production'`. One missing or misspelt
+environment variable and the `.jessmove.com` session cookie goes out
+without `Secure`, so the browser attaches it to any plaintext http://
+request to any subdomain — on a café network, to whoever is listening.
+Nothing asserted the flag and no response body shows it, so it would have
+been wrong silently and indefinitely.
+
+It is now decided from the request's own hostname: secure unless the
+request demonstrably arrived at localhost. That is the fail-safe
+direction — too strict is noticed in a second, too loose is noticed by
+somebody else. Set and cleared through one options helper, so a logout
+cannot write a cookie whose attributes differ from the one it replaces
+and leave the live one in the browser.
+
+Proven with `NODE_ENV` **unset**, the exact condition that used to drop
+the flag:
+
+```
+localhost    HttpOnly; SameSite=Lax
+api.jessmove.com    HttpOnly; Secure; SameSite=Lax
+```
+
+### 3 · Thirty-eight dependency advisories
+
+Down to 26, and the critical one gone. `cross-spawn` (command injection),
+`ws` (DoS), `protobufjs`, `tar`, `glob`, `minimatch` and `terser` raised
+to the release carrying the fix, each inside its own major. **Next.js
+15.5.28 → 15.5.29** for an SVG rejection bypass in image optimization —
+the only one of them on a public request path.
+
+Three are deliberately not forced, with the reasons written into
+`package.json` beside the overrides: 22 `tar` advisories need tar 8 and
+`@capacitor/cli@8.5.1` declares `^7.5.3`; `glob` needs 14 and
+`@nestjs/cli@11.0.24` pins 13.0.6 exactly, and `nest build` is how the
+API is compiled. Both are build-time only and neither is reachable from a
+request. Breaking the build that ships the fix is not a security
+improvement.
+
+### A security check that cried wolf
+
+Found while verifying the above. The adversarial probe's SQL-injection
+assertion read a **hardcoded** database name, so pointing the API at any
+other database made `psql` fail — and a psql that cannot connect took the
+same branch as a dropped table and announced **"SQL injection
+succeeded"**. It now reads `DATABASE_URL`, counts the tables actually
+present, and treats "could not reach the database" as its own answer,
+which is a warning rather than a pass or a catastrophe. A check that
+reports the most alarming finding it has for an environmental reason is
+dismissed the first time and dismissed again on the day it is right.
+
+**What this sweep did not cover.** Anything only a running production
+host can answer, which this environment cannot reach; the authorisation
+*logic* inside a correctly guarded route; whether a service leaks across
+accounts beneath a correct guard; and the 30 routes in H-12, which are
+still a decision rather than a finding.
+
+---
+
 ## An open door can no longer be added by forgetting
 
 Built 1 December 2026. `auth.guard.ts` contains this line, and everything

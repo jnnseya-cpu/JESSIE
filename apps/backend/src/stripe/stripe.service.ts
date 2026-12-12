@@ -10,6 +10,8 @@ import {
   fromMinorUnits,
   isEntitled,
   HANDLED_WEBHOOK_EVENTS,
+  PLATFORM_DOMAIN,
+  isPlatformUrl,
   isHandled,
   toMinorUnits,
   topUpAcus,
@@ -316,6 +318,26 @@ export class StripeService {
     return json;
   }
 
+  /**
+   * Refuses a redirect target that is not ours, whatever the DTO allowed.
+   *
+   * The second of two checks on the same value, and deliberately not a
+   * duplicate: the DTO guards the HTTP boundary, this guards the Stripe
+   * call. Anything that reaches these methods by another path — a future
+   * controller, an internal caller, a route that forgets the DTO — still
+   * cannot hand Stripe a URL that sends a member somewhere else. Where a
+   * value leaves the platform carrying a member with it, the check
+   * belongs at the point it leaves.
+   */
+  private assertOurUrl(label: string, value: string): void {
+    if (!isPlatformUrl(value, { allowLocalhost: process.env.NODE_ENV !== 'production' })) {
+      throw new BadRequestException(
+        `${label} must be a URL on ${PLATFORM_DOMAIN}. Stripe redirects the member there ` +
+          'after paying, so an address somewhere else is refused rather than followed.',
+      );
+    }
+  }
+
   async createCheckoutSession(opts: {
     userId: string;
     plan: BillingPlan;
@@ -323,6 +345,8 @@ export class StripeService {
     successUrl: string;
     cancelUrl: string;
   }) {
+    this.assertOurUrl('successUrl', opts.successUrl);
+    this.assertOurUrl('cancelUrl', opts.cancelUrl);
     const definition = PLAN_DEFINITIONS[opts.plan];
     const priceId = await this.priceIdFor(opts.plan);
     if (!priceId) {
@@ -358,6 +382,8 @@ export class StripeService {
   }
 
   async createTopUpSession(opts: { userId: string; amountGbp: number; successUrl: string; cancelUrl: string }) {
+    this.assertOurUrl('successUrl', opts.successUrl);
+    this.assertOurUrl('cancelUrl', opts.cancelUrl);
     assertStripeChargeable(opts.amountGbp);
 
     const session = await this.call('/checkout/sessions', {
@@ -379,6 +405,7 @@ export class StripeService {
   }
 
   async createPortalSession(customerId: string, returnUrl: string) {
+    this.assertOurUrl('returnUrl', returnUrl);
     const session = await this.call('/billing_portal/sessions', {
       customer: customerId,
       return_url: returnUrl,

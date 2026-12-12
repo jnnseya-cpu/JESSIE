@@ -8,6 +8,7 @@
  */
 
 export * from './brand';
+export * from './origins';
 export * from './design';
 export * from './core-concepts';
 export * from './age-modes';
